@@ -1,52 +1,87 @@
-import pygame
 import sys
+import traceback
+import time
 
-def main():
-    pygame.init()
+stage = "Demarrage de Python"
 
-    screen = pygame.display.set_mode((0, 0))
-    pygame.display.set_caption("RuffinxFormation")
+def diagnostic():
+    global stage
+    try:
+        stage = "Importation de Pygame"
+        import pygame
 
-    width, height = screen.get_size()
-    clock = pygame.time.Clock()
+        stage = "Initialisation de Pygame"
+        pygame.init()
 
-    font = pygame.font.Font(None, 65)
-    small = pygame.font.Font(None, 38)
+        stage = "Creation de la fenetre"
+        screen = pygame.display.set_mode((0, 0))
+        pygame.display.set_caption("Ruffinx Diagnostic")
 
-    running = True
+        stage = "Chargement des polices"
+        font = pygame.font.Font(None, 42)
+        small = pygame.font.Font(None, 28)
 
-    while running:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
+        clock = pygame.time.Clock()
+        error = None
 
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    running = False
+    except Exception:
+        error = traceback.format_exc()
 
-        screen.fill((15, 22, 35))
+    try:
+        import pygame
+        if not pygame.get_init():
+            pygame.init()
+        if pygame.display.get_surface() is None:
+            screen = pygame.display.set_mode((0, 0))
+        else:
+            screen = pygame.display.get_surface()
 
-        title = font.render(
-            "RUFFINXFORMATION", True, (255, 255, 255)
-        )
+        font = pygame.font.Font(None, 36)
+        small = pygame.font.Font(None, 24)
+        clock = pygame.time.Clock()
 
-        message = small.render(
-            "TEST ANDROID REUSSI", True, (40, 220, 140)
-        )
+        while True:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    return
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    pygame.quit()
+                    return
 
-        screen.blit(title, title.get_rect(
-            center=(width // 2, height // 2 - 50)
-        ))
+            screen.fill((15, 22, 35))
+            title = font.render("RUFFINX DIAGNOSTIC", True, (255, 255, 255))
+            screen.blit(title, (20, 35))
 
-        screen.blit(message, message.get_rect(
-            center=(width // 2, height // 2 + 40)
-        ))
+            lines = [
+                "ETAPE : " + stage,
+                " ",
+            ]
 
-        pygame.display.flip()
-        clock.tick(30)
+            if error:
+                lines += error.splitlines()[-12:]
+            else:
+                lines += [
+                    "Pygame initialise correctement.",
+                    "Fenetre Android creee.",
+                    " ",
+                    "Le test fonctionne."
+                ]
 
-    pygame.quit()
-    sys.exit()
+            y = 110
+            for line in lines:
+                rendered = small.render(line[:65], True, (255, 100, 100) if error else (80, 230, 150))
+                screen.blit(rendered, (20, y))
+                y += 32
+
+            pygame.display.flip()
+            clock.tick(10)
+
+    except Exception:
+        with open("ruffinx_crash.txt", "w") as f:
+            f.write("ETAPE : " + stage + "\n")
+            f.write(traceback.format_exc())
+        time.sleep(30)
 
 if __name__ == "__main__":
-    main()
+    diagnostic()
