@@ -9,6 +9,7 @@ from staff import (
 
 from student_ui import run_student_management
 from course_ui import run_course_management
+from student_portal_ui import run_student_profile, run_student_exercises
 
 
 def run_dashboard(user):
@@ -41,7 +42,7 @@ def run_dashboard(user):
 
     def trainer_management():
 
-        pygame.display.set_caption("RuffinxFormation - Formateurs")
+        pygame.display.set_caption("Ruffinx Académie Culinaire - Formateurs")
 
         margin = int(W * 0.06)
         content_w = W - 2 * margin
@@ -511,24 +512,25 @@ def run_dashboard(user):
             clock.tick(30)
 
         pygame.key.stop_text_input()
-        pygame.display.set_caption("RuffinxFormation - Tableau de bord")
+        pygame.display.set_caption("Ruffinx Académie Culinaire - Tableau de bord")
         return "back"
 
     menus = {
         "admin": [
-            "APPRENTIS", "FORMATEURS",
-            "COURS", "RECETTES",
-            "EXAMENS", "STATISTIQUES"
+            "APPRENTIS",
+            "FORMATEURS",
+            "COURS",
+            "RECETTES",
         ],
         "formateur": [
-            "APPRENTIS", "MES COURS",
-            "RECETTES", "EXAMENS",
-            "RESULTATS"
+            "MES COURS",
+            "RECETTES",
         ],
         "apprenti": [
-            "MES COURS", "RECETTES",
-            "EXERCICES", "MA PROGRESSION",
-            "MON PROFIL"
+            "MES COURS",
+            "RECETTES",
+            "EXERCICES",
+            "MON PROFIL",
         ]
     }
 
@@ -559,7 +561,7 @@ def run_dashboard(user):
         screen.fill(BG)
 
         draw_text(
-            "RUFFINXFORMATION", title, WHITE,
+            "RUFFINX ACADEMIE CULINAIRE", title, WHITE,
             (W // 2, int(H * 0.09))
         )
 
@@ -681,9 +683,17 @@ def run_dashboard(user):
 
                             selected = None
 
-                        else:
-                            selected = i
-                            print("Rubrique :", item)
+                        elif user["role"] == "apprenti" and item == "MON PROFIL":
+                            action = run_student_profile(user)
+                            if action == "quit":
+                                return False
+                            selected = None
+
+                        elif user["role"] == "apprenti" and item == "EXERCICES":
+                            action = run_student_exercises(user)
+                            if action == "quit":
+                                return False
+                            selected = None
 
         clock.tick(30)
 

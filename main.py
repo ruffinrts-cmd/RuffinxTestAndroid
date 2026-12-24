@@ -18,7 +18,7 @@ def main():
 
     screen = pygame.display.set_mode((W, H))
 
-    pygame.display.set_caption("RuffinxFormation")
+    pygame.display.set_caption("Ruffinx Académie Culinaire")
 
     print("Affichage initialise :", W, "x", H)
 

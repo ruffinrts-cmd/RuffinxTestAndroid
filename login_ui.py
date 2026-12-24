@@ -6,7 +6,7 @@ def run_login():
     screen = pygame.display.get_surface()
     W, H = screen.get_size()
 
-    pygame.display.set_caption("RuffinxFormation")
+    pygame.display.set_caption("Ruffinx Académie Culinaire")
 
     BG = (15, 22, 35)
     CARD = (30, 42, 60)
@@ -18,7 +18,28 @@ def run_login():
 
     font = pygame.font.Font(None, max(25, int(H * 0.035)))
     small = pygame.font.Font(None, max(19, int(H * 0.026)))
-    title = pygame.font.Font(None, max(42, int(H * 0.065)))
+    title_size = max(42, int(H * 0.065))
+    title = pygame.font.Font(None, title_size)
+
+    # Adapter le grand titre a la largeur de l'ecran
+    while title.size("RUFFINX ACADEMIE CULINAIRE")[0] > W - 40:
+        title_size -= 1
+        if title_size < 24:
+            break
+        title = pygame.font.Font(None, title_size)
+
+    # Logo Ruffinx Académie Culinaire
+    logo = None
+    try:
+        logo_path = "assets/icon.png"
+        original_logo = pygame.image.load(logo_path).convert_alpha()
+        logo_size = min(int(W * 0.34), int(H * 0.15))
+        logo = pygame.transform.smoothscale(
+            original_logo, (logo_size, logo_size)
+        )
+    except Exception as error:
+        print("Logo indisponible :", error)
+
 
     setup_mode = not admin_exists()
 
@@ -78,26 +99,32 @@ def run_login():
     def draw():
         screen.fill(BG)
 
+        if logo:
+            logo_rect = logo.get_rect(
+                center=(W // 2, int(H * 0.105))
+            )
+            screen.blit(logo, logo_rect)
+
         draw_text(
-            "RUFFINXFORMATION",
-            title, WHITE, (W // 2, int(H * 0.10))
+            "RUFFINX ACADEMIE CULINAIRE",
+            title, WHITE, (W // 2, int(H * 0.21))
         )
 
         draw_text(
-            "FORMATION PROFESSIONNELLE EN ART CULINAIRE",
-            small, GREY, (W // 2, int(H * 0.17))
+            "FORMATION PROFESSIONNELLE",
+            small, GREY, (W // 2, int(H * 0.255))
         )
 
         if setup_mode:
             draw_text(
                 "PREMIERE INSTALLATION",
-                font, WHITE, (W // 2, int(H * 0.25))
+                font, WHITE, (W // 2, int(H * 0.30))
             )
 
-            name_y = int(H * 0.34)
-            user_y = int(H * 0.47)
-            pass_y = int(H * 0.60)
-            button_y = int(H * 0.73)
+            name_y = int(H * 0.38)
+            user_y = int(H * 0.51)
+            pass_y = int(H * 0.64)
+            button_y = int(H * 0.76)
 
             field(
                 "NOM COMPLET", full_name,
@@ -125,13 +152,13 @@ def run_login():
         else:
             draw_text(
                 "CONNEXION",
-                font, WHITE, (W // 2, int(H * 0.27))
+                font, WHITE, (W // 2, int(H * 0.31))
             )
 
-            role_y = int(H * 0.32)
-            user_y = int(H * 0.45)
-            pass_y = int(H * 0.58)
-            button_y = int(H * 0.73)
+            role_y = int(H * 0.36)
+            user_y = int(H * 0.48)
+            pass_y = int(H * 0.61)
+            button_y = int(H * 0.76)
 
             gap = 5
             role_w = (field_w - 2 * gap) // 3
@@ -245,10 +272,10 @@ def run_login():
         nonlocal role, focus
 
         if setup_mode:
-            name_y = int(H * 0.34)
-            user_y = int(H * 0.47)
-            pass_y = int(H * 0.60)
-            button_y = int(H * 0.73)
+            name_y = int(H * 0.38)
+            user_y = int(H * 0.51)
+            pass_y = int(H * 0.64)
+            button_y = int(H * 0.76)
 
             if pygame.Rect(
                 margin, name_y, field_w, int(H * 0.075)
@@ -271,10 +298,10 @@ def run_login():
                 create_admin()
 
         else:
-            role_y = int(H * 0.32)
-            user_y = int(H * 0.45)
-            pass_y = int(H * 0.58)
-            button_y = int(H * 0.73)
+            role_y = int(H * 0.36)
+            user_y = int(H * 0.48)
+            pass_y = int(H * 0.61)
+            button_y = int(H * 0.76)
 
             gap = 5
             role_w = (field_w - 2 * gap) // 3
