@@ -45,6 +45,20 @@ jobs:
       - name: Build APK
         run: buildozer android debug
 
+      - name: Sign APK with permanent Ruffinx key
+        run: |
+          APKSIGNER=$(find "$HOME/.buildozer" "$ANDROID_HOME" "$ANDROID_SDK_ROOT" -type f -name apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERREUR : apksigner introuvable"
+            exit 1
+          fi
+          for APK in bin/*.apk; do
+            [ -f "$APK" ] || continue
+            "$APKSIGNER" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$APK.signed" "$APK"
+            mv "$APK.signed" "$APK"
+            "$APKSIGNER" verify --print-certs "$APK"
+          done
+
       - name: Save APK
         uses: actions/upload-artifact@v4
         with:
