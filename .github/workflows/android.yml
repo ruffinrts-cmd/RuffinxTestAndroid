@@ -33,6 +33,15 @@ jobs:
             zlib1g-dev libncurses5-dev libffi-dev libssl-dev
           pip install buildozer==1.5.0 cython==0.29.36
 
+      - name: Restore permanent Android debug key
+        env:
+          RUFFINX_KEY: ${{ secrets.RUFFINX_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          echo "$RUFFINX_KEY" | base64 --decode > ~/.android/debug.keystore
+          chmod 600 ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
+
       - name: Build APK
         run: buildozer android debug
 
