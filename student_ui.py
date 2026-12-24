@@ -1,13 +1,21 @@
 import pygame
+from datetime import date
 
 from students import (
     create_student,
     list_students,
-    set_student_status
+    set_student_status,
+    create_enrollment,
+    list_enrollments,
+    get_finance_summary,
+    record_payment,
 )
 
 
 def run_student_management(user):
+
+    if not user or user.get("role") != "admin":
+        return "back"
 
     screen = pygame.display.get_surface()
     W, H = screen.get_size()
@@ -19,48 +27,52 @@ def run_student_management(user):
     GREY = (165, 175, 190)
     GREEN = (40, 180, 120)
     RED = (190, 55, 65)
+    ORANGE = (225, 155, 55)
 
-    font = pygame.font.Font(None, max(23, int(H * 0.030)))
-    small = pygame.font.Font(None, max(18, int(H * 0.023)))
-    title = pygame.font.Font(None, max(30, min(46, int(W * 0.075))))
+    font = pygame.font.Font(None, max(22, int(H * 0.027)))
+    small = pygame.font.Font(None, max(17, int(H * 0.021)))
+    tiny = pygame.font.Font(None, max(15, int(H * 0.018)))
+    title = pygame.font.Font(None, max(28, min(43, int(W * 0.070))))
 
     clock = pygame.time.Clock()
-
-    margin = int(W * 0.06)
+    margin = int(W * 0.055)
     content_w = W - 2 * margin
 
-    back = pygame.Rect(
-        margin, int(H * 0.035),
-        int(W * 0.25), int(H * 0.065)
-    )
-
-    tab_y = int(H * 0.20)
-    tab_h = int(H * 0.075)
-    tab_gap = 8
-    tab_w = (content_w - tab_gap) // 2
-
-    tab_add = pygame.Rect(margin, tab_y, tab_w, tab_h)
-    tab_list = pygame.Rect(
-        margin + tab_w + tab_gap,
-        tab_y, tab_w, tab_h
-    )
+    page = "list"
+    running = True
 
     name = ""
     code = ""
     pin = ""
+    amount = ""
     focus = "name"
 
-    page = "add"
-    message = "Remplissez les trois champs."
-    message_color = GREY
+    payment_type = "inscription"
+    selected_month = 1
 
     learners = []
-    scroll = 0
-    running = True
+    enrollments = []
+    selected_student = None
+    selected_enrollment = None
+    summary = None
 
-    def draw_text(msg, selected_font, color, center):
-        image = selected_font.render(str(msg), True, color)
+    scroll = 0
+    message = ""
+    message_color = GREY
+
+    pygame.display.set_caption("Ruffinx Académie Culinaire - Apprentis")
+
+    def draw_text(value, selected_font, color, center):
+        image = selected_font.render(str(value), True, color)
         screen.blit(image, image.get_rect(center=center))
+
+    def draw_left(value, selected_font, color, pos):
+        image = selected_font.render(str(value), True, color)
+        screen.blit(image, pos)
+
+    def button(rect, label, color=BLUE, selected_font=small):
+        pygame.draw.rect(screen, color, rect, border_radius=10)
+        draw_text(label, selected_font, WHITE, rect.center)
 
     def touch_position(event):
         if event.type == pygame.FINGERDOWN:
@@ -68,55 +80,42 @@ def run_student_management(user):
         return event.pos
 
     def refresh():
-        nonlocal learners, scroll
+        nonlocal learners, enrollments, scroll
         learners = list_students(user)
+        enrollments = list_enrollments(user)
         scroll = min(scroll, max(0, len(learners) - 1))
 
-    def draw_field(label, value, field, y, hidden=False):
+    def active_enrollment_for(student_id):
+        for enrollment in enrollments:
+            if enrollment[1] == student_id and enrollment[6] == "active":
+                return enrollment
+        return None
 
-        draw_text(
-            label, small, GREY,
-            (margin + 5, y - int(H * 0.018))
-        )
-
-        rect = pygame.Rect(
-            margin, y,
-            content_w, int(H * 0.075)
-        )
-
-        pygame.draw.rect(
-            screen, CARD, rect,
-            border_radius=10
-        )
-
-        pygame.draw.rect(
-            screen,
-            BLUE if focus == field else GREY,
-            rect, 2, border_radius=10
-        )
-
-        displayed = "*" * len(value) if hidden else value
-
-        if not displayed:
-            displayed = "Toucher pour saisir"
-
-        draw_text(
-            displayed, small,
-            WHITE if value else GREY,
-            rect.center
-        )
-
-        return rect
-
-    def add_learner():
-
-        nonlocal name, code, pin
+    def open_finance(student):
+        nonlocal page, selected_student
+        nonlocal selected_enrollment, summary
+        nonlocal amount, payment_type, selected_month
         nonlocal message, message_color
 
-        success, result = create_student(
-            user, name, code, pin
-        )
+        selected_student = student
+        enrollment = active_enrollment_for(student[0])
 
+        selected_enrollment = enrollment
+        summary = None
+        amount = ""
+        payment_type = "inscription"
+        selected_month = 1
+        message = ""
+
+        if enrollment:
+            summary = get_finance_summary(user, enrollment[0])
+
+        page = "finance"
+
+    def create_learner():
+        nonlocal name, code, pin, message, message_color
+
+        success, result = create_student(user, name, code, pin)
         message = result
         message_color = GREEN if success else RED
 
@@ -126,215 +125,433 @@ def run_student_management(user):
             pin = ""
             refresh()
 
-    def draw():
+    def create_training():
+        nonlocal selected_enrollment, summary
+        nonlocal message, message_color
 
-        screen.fill(BG)
+        if not selected_student:
+            return
 
-        pygame.draw.rect(
-            screen, BLUE, back,
-            border_radius=10
+        success, result = create_enrollment(
+            user,
+            selected_student[0],
+            date.today().isoformat()
         )
-        draw_text("RETOUR", small, WHITE, back.center)
+
+        message = result
+        message_color = GREEN if success else RED
+
+        if success:
+            refresh()
+            enrollment = active_enrollment_for(selected_student[0])
+            selected_enrollment = enrollment
+
+            if enrollment:
+                summary = get_finance_summary(user, enrollment[0])
+
+    def save_payment():
+        nonlocal amount, summary, message, message_color
+
+        if not selected_enrollment:
+            message = "Créez d'abord une inscription."
+            message_color = RED
+            return
+
+        if not amount.strip().isdigit():
+            message = "Saisissez un montant numérique."
+            message_color = RED
+            return
+
+        success, result = record_payment(
+            user,
+            selected_enrollment[0],
+            int(amount),
+            payment_type,
+            selected_month if payment_type == "mensualite" else None
+        )
+
+        message = result
+        message_color = GREEN if success else RED
+
+        if success:
+            amount = ""
+            summary = get_finance_summary(
+                user, selected_enrollment[0]
+            )
+
+    def draw_header(label):
+        draw_text(
+            "RUFFINX ACADEMIE CULINAIRE",
+            small, BLUE,
+            (W // 2, int(H * 0.045))
+        )
 
         draw_text(
-            "GESTION DES APPRENTIS",
+            label,
             title, WHITE,
-            (W // 2, int(H * 0.14))
+            (W // 2, int(H * 0.105))
+        )
+
+    def draw_field(label, value, rect, field, hidden=False):
+        draw_left(
+            label,
+            tiny,
+            GREY,
+            (rect.x + 3, rect.y - int(H * 0.023))
         )
 
         pygame.draw.rect(
-            screen, BLUE if page == "add" else CARD,
-            tab_add, border_radius=10
-        )
-        pygame.draw.rect(
-            screen, BLUE if page == "list" else CARD,
-            tab_list, border_radius=10
-        )
-
-        draw_text("AJOUTER", small, WHITE, tab_add.center)
-        draw_text("LISTE", small, WHITE, tab_list.center)
-
-        panel = pygame.Rect(
-            margin, int(H * 0.30),
-            content_w, int(H * 0.58)
+            screen, CARD, rect, border_radius=9
         )
 
         pygame.draw.rect(
-            screen, CARD, panel,
-            border_radius=15
+            screen,
+            BLUE if focus == field else GREY,
+            rect, 2, border_radius=9
         )
 
-        if page == "add":
+        displayed = "*" * len(value) if hidden else value
 
-            draw_text(
-                "NOUVEL APPRENTI",
-                font, BLUE,
-                (W // 2, int(H * 0.35))
-            )
+        if not displayed:
+            displayed = "Toucher pour saisir"
 
-            draw_field(
-                "NOM COMPLET", name, "name",
-                int(H * 0.43)
-            )
+        draw_text(
+            displayed,
+            small,
+            WHITE if value else GREY,
+            rect.center
+        )
 
-            draw_field(
-                "CODE APPRENTI", code, "code",
-                int(H * 0.56)
-            )
+    def draw_add():
+        draw_header("NOUVEL APPRENTI")
 
-            draw_field(
-                "PIN (4 A 8 CHIFFRES)", pin, "pin",
-                int(H * 0.69), True
-            )
+        field_h = int(H * 0.075)
 
-            create_button = pygame.Rect(
-                margin + 12,
-                int(H * 0.80),
-                content_w - 24,
-                int(H * 0.065)
-            )
+        name_rect = pygame.Rect(
+            margin, int(H * 0.29), content_w, field_h
+        )
+        code_rect = pygame.Rect(
+            margin, int(H * 0.43), content_w, field_h
+        )
+        pin_rect = pygame.Rect(
+            margin, int(H * 0.57), content_w, field_h
+        )
 
-            pygame.draw.rect(
-                screen, GREEN, create_button,
-                border_radius=10
-            )
+        draw_field("NOM COMPLET", name, name_rect, "name")
+        draw_field("CODE APPRENTI", code, code_rect, "code")
+        draw_field("PIN DE 4 A 8 CHIFFRES", pin, pin_rect, "pin", True)
 
-            draw_text(
-                "CREER LE COMPTE",
-                font, WHITE,
-                create_button.center
-            )
-
-        else:
-
-            draw_text(
-                "APPRENTIS ENREGISTRES",
-                font, BLUE,
-                (W // 2, int(H * 0.35))
-            )
-
-            draw_text(
-                "Touchez le statut pour le modifier.",
-                small, GREY,
-                (W // 2, int(H * 0.39))
-            )
-
-            row_y = int(H * 0.43)
-            row_h = int(H * 0.085)
-            row_gap = int(H * 0.012)
-
-            visible_count = max(
-                1,
-                int((int(H * 0.42)) / (row_h + row_gap))
-            )
-
-            if not learners:
-                draw_text(
-                    "Aucun apprenti enregistre.",
-                    small, GREY,
-                    (W // 2, int(H * 0.52))
-                )
-
-            for index, learner in enumerate(
-                learners[scroll:scroll + visible_count]
-            ):
-
-                learner_id, full_name, student_code, active = learner
-
-                y = row_y + index * (row_h + row_gap)
-
-                rect = pygame.Rect(
-                    margin + 10, y,
-                    content_w - 20, row_h
-                )
-
-                pygame.draw.rect(
-                    screen, (40, 54, 74),
-                    rect, border_radius=9
-                )
-
-                status_w = int(rect.width * 0.29)
-
-                status_rect = pygame.Rect(
-                    rect.right - status_w - 7,
-                    rect.y + 7,
-                    status_w,
-                    rect.height - 14
-                )
-
-                text_x = rect.x + 10
-                available_w = status_rect.x - text_x - 8
-
-                name_font = small
-                while (
-                    name_font.size(full_name)[0] > available_w
-                    and name_font.get_height() > 12
-                ):
-                    name_font = pygame.font.Font(
-                        None, name_font.get_height() - 1
-                    )
-
-                name_image = name_font.render(
-                    full_name, True, WHITE
-                )
-                screen.blit(
-                    name_image,
-                    (text_x, rect.y + 7)
-                )
-
-                draw_text(
-                    student_code,
-                    small, GREY,
-                    (
-                        text_x + available_w // 2,
-                        rect.y + int(rect.height * 0.72)
-                    )
-                )
-
-                pygame.draw.rect(
-                    screen,
-                    GREEN if active else RED,
-                    status_rect,
-                    border_radius=8
-                )
-
-                draw_text(
-                    "ACTIF" if active else "INACTIF",
-                    small, WHITE,
-                    status_rect.center
-                )
-
-            if scroll > 0:
-                draw_text(
-                    "▲", font, WHITE,
-                    (W // 2, int(H * 0.415))
-                )
-
-            if scroll + visible_count < len(learners):
-                draw_text(
-                    "▼", font, WHITE,
-                    (W // 2, int(H * 0.86))
-                )
-
-            draw_text(
-                "Total : " + str(len(learners)),
-                small, GREY,
-                (W // 2, int(H * 0.865))
-            )
+        create_rect = pygame.Rect(
+            margin, int(H * 0.73), content_w, int(H * 0.075)
+        )
+        button(create_rect, "CREER LE COMPTE", GREEN, font)
 
         draw_text(
             message, small, message_color,
-            (W // 2, int(H * 0.925))
+            (W // 2, int(H * 0.85))
         )
 
-        pygame.display.flip()
+    def draw_list():
+        draw_header("GESTION DES APPRENTIS")
+
+        add_rect = pygame.Rect(
+            margin, int(H * 0.17),
+            int(content_w * 0.48), int(H * 0.065)
+        )
+        refresh_rect = pygame.Rect(
+            margin + int(content_w * 0.52), int(H * 0.17),
+            int(content_w * 0.48), int(H * 0.065)
+        )
+
+        button(add_rect, "AJOUTER", GREEN)
+        button(refresh_rect, "ACTUALISER", BLUE)
+
+        draw_text(
+            "Touchez un apprenti pour ouvrir sa fiche financière.",
+            tiny, GREY,
+            (W // 2, int(H * 0.275))
+        )
+
+        row_y = int(H * 0.32)
+        row_h = int(H * 0.095)
+        gap = int(H * 0.012)
+
+        visible = max(
+            1,
+            int((H * 0.48) / (row_h + gap))
+        )
+
+        if not learners:
+            draw_text(
+                "Aucun apprenti enregistré.",
+                font, GREY,
+                (W // 2, int(H * 0.48))
+            )
+
+        for index, learner in enumerate(
+            learners[scroll:scroll + visible]
+        ):
+            learner_id, full_name, student_code, active = learner
+
+            rect = pygame.Rect(
+                margin, row_y + index * (row_h + gap),
+                content_w, row_h
+            )
+
+            pygame.draw.rect(
+                screen, CARD, rect, border_radius=10
+            )
+
+            draw_left(
+                full_name,
+                small,
+                WHITE,
+                (rect.x + 10, rect.y + 9)
+            )
+
+            draw_left(
+                student_code,
+                tiny,
+                GREY,
+                (rect.x + 10, rect.y + int(row_h * 0.58))
+            )
+
+            status_rect = pygame.Rect(
+                rect.right - int(rect.width * 0.29) - 7,
+                rect.y + 7,
+                int(rect.width * 0.29),
+                rect.height - 14
+            )
+
+            button(
+                status_rect,
+                "ACTIF" if active else "INACTIF",
+                GREEN if active else RED,
+                tiny
+            )
+
+        if scroll > 0:
+            draw_text("▲", font, WHITE, (W // 2, int(H * 0.30)))
+
+        if scroll + visible < len(learners):
+            draw_text("▼", font, WHITE, (W // 2, int(H * 0.82)))
+
+        draw_text(
+            "Nombre d'apprentis : " + str(len(learners)),
+            tiny, GREY,
+            (W // 2, int(H * 0.86))
+        )
+
+    def draw_finance():
+        if not selected_student:
+            return
+
+        draw_header("FICHE APPRENTI")
+
+        draw_text(
+            selected_student[1],
+            font, WHITE,
+            (W // 2, int(H * 0.17))
+        )
+
+        draw_text(
+            "Code : " + selected_student[2],
+            small, GREY,
+            (W // 2, int(H * 0.205))
+        )
+
+        if not selected_enrollment:
+            draw_text(
+                "Aucune inscription active.",
+                font, ORANGE,
+                (W // 2, int(H * 0.34))
+            )
+
+            draw_text(
+                "Formation de 4 mois",
+                small, WHITE,
+                (W // 2, int(H * 0.41))
+            )
+
+            draw_text(
+                "Inscription : 20 000 Ar",
+                small, GREY,
+                (W // 2, int(H * 0.46))
+            )
+
+            draw_text(
+                "Mensualité : 99 000 Ar",
+                small, GREY,
+                (W // 2, int(H * 0.50))
+            )
+
+            draw_text(
+                "Total : 416 000 Ar",
+                font, GREEN,
+                (W // 2, int(H * 0.56))
+            )
+
+            create_rect = pygame.Rect(
+                margin, int(H * 0.65),
+                content_w, int(H * 0.075)
+            )
+
+            button(
+                create_rect,
+                "CREER L'INSCRIPTION",
+                GREEN,
+                font
+            )
+
+        else:
+            s = summary
+
+            draw_text(
+                "TOTAL : {:,} Ar".format(s["total_due"]).replace(",", " "),
+                small, WHITE,
+                (W // 2, int(H * 0.255))
+            )
+
+            draw_text(
+                "PAYE : {:,} Ar".format(s["total_paid"]).replace(",", " "),
+                small, GREEN,
+                (W // 2, int(H * 0.29))
+            )
+
+            draw_text(
+                "RESTE : {:,} Ar".format(s["balance"]).replace(",", " "),
+                font, ORANGE,
+                (W // 2, int(H * 0.33))
+            )
+
+            draw_text(
+                "INSCRIPTION : {:,} / {:,} Ar".format(
+                    s["registration_paid"], s["registration_fee"]
+                ).replace(",", " "),
+                tiny, GREY,
+                (W // 2, int(H * 0.385))
+            )
+
+            for i, month in enumerate(s["months"]):
+                y = int(H * 0.43) + i * int(H * 0.043)
+
+                label = "MOIS {} : {:,}/{:,} Ar".format(
+                    month["month"],
+                    month["paid"],
+                    month["due"]
+                ).replace(",", " ")
+
+                color = GREEN if month["remaining"] == 0 else GREY
+
+                draw_text(
+                    label, tiny, color,
+                    (W // 2, y)
+                )
+
+            draw_text(
+                "TYPE DE VERSEMENT",
+                tiny, BLUE,
+                (W // 2, int(H * 0.625))
+            )
+
+            reg_rect = pygame.Rect(
+                margin, int(H * 0.65),
+                int(content_w * 0.48), int(H * 0.06)
+            )
+
+            month_rect = pygame.Rect(
+                margin + int(content_w * 0.52),
+                int(H * 0.65),
+                int(content_w * 0.48), int(H * 0.06)
+            )
+
+            button(
+                reg_rect,
+                "INSCRIPTION",
+                GREEN if payment_type == "inscription" else CARD
+            )
+
+            button(
+                month_rect,
+                "MENSUALITE",
+                GREEN if payment_type == "mensualite" else CARD
+            )
+
+            if payment_type == "mensualite":
+                for i in range(4):
+                    rect = pygame.Rect(
+                        margin + i * (int(content_w / 4)),
+                        int(H * 0.725),
+                        int(content_w / 4) - 5,
+                        int(H * 0.05)
+                    )
+
+                    button(
+                        rect,
+                        "M{}".format(i + 1),
+                        BLUE if selected_month == i + 1 else CARD,
+                        tiny
+                    )
+
+            amount_rect = pygame.Rect(
+                margin, int(H * 0.80),
+                content_w, int(H * 0.06)
+            )
+
+            draw_field(
+                "MONTANT VERSE EN ARIARY",
+                amount,
+                amount_rect,
+                "amount"
+            )
+
+            pay_rect = pygame.Rect(
+                margin, int(H * 0.875),
+                content_w, int(H * 0.065)
+            )
+
+            button(pay_rect, "ENREGISTRER LE PAIEMENT", GREEN)
+
+            if s["payments"]:
+                last = s["payments"][0]
+                draw_text(
+                    "Dernier reçu : " + last[5],
+                    tiny, GREY,
+                    (W // 2, int(H * 0.955))
+                )
+
+        draw_text(
+            message,
+            tiny, message_color,
+            (W // 2, int(H * 0.985))
+        )
+
+    def back_button():
+        rect = pygame.Rect(
+            margin, int(H * 0.015),
+            int(W * 0.22), int(H * 0.05)
+        )
+        button(rect, "RETOUR", BLUE, tiny)
+        return rect
 
     refresh()
+
     pygame.key.start_text_input()
 
     while running:
 
-        draw()
+        screen.fill(BG)
+
+        back = back_button()
+
+        if page == "list":
+            draw_list()
+        elif page == "add":
+            draw_add()
+        elif page == "finance":
+            draw_finance()
+
+        pygame.display.flip()
 
         for event in pygame.event.get():
 
@@ -342,155 +559,225 @@ def run_student_management(user):
                 pygame.key.stop_text_input()
                 return "quit"
 
-            elif event.type == pygame.KEYDOWN:
+            if event.type == pygame.KEYDOWN:
 
                 if event.key == pygame.K_ESCAPE:
-                    running = False
-
-                elif event.key == pygame.K_TAB:
-                    focus = {
-                        "name": "code",
-                        "code": "pin",
-                        "pin": "name"
-                    }[focus]
+                    if page == "finance":
+                        page = "list"
+                        message = ""
+                    elif page == "add":
+                        page = "list"
+                        message = ""
+                    else:
+                        running = False
 
                 elif event.key == pygame.K_BACKSPACE:
-
                     if focus == "name":
                         name = name[:-1]
                     elif focus == "code":
                         code = code[:-1]
-                    else:
+                    elif focus == "pin":
                         pin = pin[:-1]
+                    elif focus == "amount":
+                        amount = amount[:-1]
 
-                elif event.key == pygame.K_RETURN and page == "add":
-                    add_learner()
+                elif event.key == pygame.K_RETURN:
+                    if page == "add":
+                        create_learner()
+                    elif page == "finance":
+                        save_payment()
 
-            elif event.type == pygame.TEXTINPUT and page == "add":
+            if event.type == pygame.TEXTINPUT:
 
-                if focus == "name":
-                    name += event.text
+                if page == "add":
+                    if focus == "name":
+                        name += event.text
+                    elif focus == "code":
+                        code += event.text.upper()
+                    elif focus == "pin" and event.text.isdigit():
+                        if len(pin) < 8:
+                            pin += event.text
 
-                elif focus == "code":
-                    code += event.text.upper()
+                elif page == "finance" and focus == "amount":
+                    if event.text.isdigit() and len(amount) < 10:
+                        amount += event.text
 
-                elif focus == "pin" and event.text.isdigit():
-                    if len(pin) < 8:
-                        pin += event.text
-
-            elif event.type in (
+            if event.type not in (
                 pygame.MOUSEBUTTONDOWN,
                 pygame.FINGERDOWN
             ):
+                continue
 
-                pos = touch_position(event)
-
-                if event.type == pygame.MOUSEBUTTONDOWN:
-                    if event.button == 4:
-                        scroll = max(0, scroll - 1)
-                        continue
-                    elif event.button == 5:
-                        scroll = min(
-                            max(0, len(learners) - 1),
-                            scroll + 1
-                        )
-                        continue
-
-                if back.collidepoint(pos):
-                    running = False
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 4:
+                    scroll = max(0, scroll - 1)
+                    continue
+                if event.button == 5:
+                    scroll = min(max(0, len(learners) - 1), scroll + 1)
                     continue
 
-                if tab_add.collidepoint(pos):
-                    page = "add"
-                    continue
+            pos = touch_position(event)
 
-                if tab_list.collidepoint(pos):
+            if back.collidepoint(pos):
+                if page == "finance" or page == "add":
                     page = "list"
-                    refresh()
+                    message = ""
+                else:
+                    running = False
+                continue
+
+            if page == "list":
+
+                add_rect = pygame.Rect(
+                    margin, int(H * 0.17),
+                    int(content_w * 0.48), int(H * 0.065)
+                )
+
+                refresh_rect = pygame.Rect(
+                    margin + int(content_w * 0.52),
+                    int(H * 0.17),
+                    int(content_w * 0.48), int(H * 0.065)
+                )
+
+                if add_rect.collidepoint(pos):
+                    page = "add"
+                    focus = "name"
+                    message = ""
                     continue
 
-                if page == "add":
+                if refresh_rect.collidepoint(pos):
+                    refresh()
+                    message = "Liste actualisée."
+                    message_color = GREEN
+                    continue
 
-                    fields = [
-                        ("name", int(H * 0.43)),
-                        ("code", int(H * 0.56)),
-                        ("pin", int(H * 0.69))
-                    ]
+                row_y = int(H * 0.32)
+                row_h = int(H * 0.095)
+                gap = int(H * 0.012)
+                visible = max(1, int((H * 0.48) / (row_h + gap)))
 
-                    for field, y in fields:
+                for index, learner in enumerate(
+                    learners[scroll:scroll + visible]
+                ):
+                    learner_id, full_name, student_code, active = learner
 
-                        rect = pygame.Rect(
-                            margin, y,
-                            content_w, int(H * 0.075)
-                        )
-
-                        if rect.collidepoint(pos):
-                            focus = field
-
-                    create_button = pygame.Rect(
-                        margin + 12,
-                        int(H * 0.80),
-                        content_w - 24,
-                        int(H * 0.065)
+                    rect = pygame.Rect(
+                        margin,
+                        row_y + index * (row_h + gap),
+                        content_w,
+                        row_h
                     )
 
-                    if create_button.collidepoint(pos):
-                        add_learner()
-
-                elif page == "list":
-
-                    row_y = int(H * 0.43)
-                    row_h = int(H * 0.085)
-                    row_gap = int(H * 0.012)
-
-                    visible_count = max(
-                        1,
-                        int((int(H * 0.42)) / (row_h + row_gap))
+                    status_rect = pygame.Rect(
+                        rect.right - int(rect.width * 0.29) - 7,
+                        rect.y + 7,
+                        int(rect.width * 0.29),
+                        rect.height - 14
                     )
 
-                    for index, learner in enumerate(
-                        learners[scroll:scroll + visible_count]
-                    ):
-
-                        learner_id, full_name, student_code, active = learner
-
-                        y = row_y + index * (row_h + row_gap)
-
-                        rect = pygame.Rect(
-                            margin + 10, y,
-                            content_w - 20, row_h
+                    if status_rect.collidepoint(pos):
+                        success = set_student_status(
+                            user, learner_id, 0 if active else 1
                         )
-
-                        status_w = int(rect.width * 0.29)
-
-                        status_rect = pygame.Rect(
-                            rect.right - status_w - 7,
-                            rect.y + 7,
-                            status_w,
-                            rect.height - 14
+                        refresh()
+                        message = (
+                            "Statut modifié."
+                            if success else "Modification impossible."
                         )
+                        message_color = GREEN if success else RED
+                        break
 
-                        if status_rect.collidepoint(pos):
+                    if rect.collidepoint(pos):
+                        open_finance(learner)
+                        break
 
-                            success = set_student_status(
-                                user,
-                                learner_id,
-                                0 if active else 1
+            elif page == "add":
+
+                field_rects = [
+                    ("name", int(H * 0.29)),
+                    ("code", int(H * 0.43)),
+                    ("pin", int(H * 0.57))
+                ]
+
+                for field, y in field_rects:
+                    rect = pygame.Rect(
+                        margin, y, content_w, int(H * 0.075)
+                    )
+                    if rect.collidepoint(pos):
+                        focus = field
+
+                create_rect = pygame.Rect(
+                    margin, int(H * 0.73),
+                    content_w, int(H * 0.075)
+                )
+
+                if create_rect.collidepoint(pos):
+                    create_learner()
+
+            elif page == "finance":
+
+                if not selected_enrollment:
+                    create_rect = pygame.Rect(
+                        margin, int(H * 0.65),
+                        content_w, int(H * 0.075)
+                    )
+
+                    if create_rect.collidepoint(pos):
+                        create_training()
+
+                else:
+                    reg_rect = pygame.Rect(
+                        margin, int(H * 0.65),
+                        int(content_w * 0.48), int(H * 0.06)
+                    )
+
+                    month_rect = pygame.Rect(
+                        margin + int(content_w * 0.52),
+                        int(H * 0.65),
+                        int(content_w * 0.48), int(H * 0.06)
+                    )
+
+                    if reg_rect.collidepoint(pos):
+                        payment_type = "inscription"
+                        message = ""
+                        continue
+
+                    if month_rect.collidepoint(pos):
+                        payment_type = "mensualite"
+                        message = ""
+                        continue
+
+                    if payment_type == "mensualite":
+                        for i in range(4):
+                            rect = pygame.Rect(
+                                margin + i * int(content_w / 4),
+                                int(H * 0.725),
+                                int(content_w / 4) - 5,
+                                int(H * 0.05)
                             )
+                            if rect.collidepoint(pos):
+                                selected_month = i + 1
 
-                            if success:
-                                refresh()
-                                message = "Statut de l'apprenti modifie."
-                                message_color = GREEN
-                            else:
-                                message = "Modification impossible."
-                                message_color = RED
+                    amount_rect = pygame.Rect(
+                        margin, int(H * 0.80),
+                        content_w, int(H * 0.06)
+                    )
 
-                            break
+                    if amount_rect.collidepoint(pos):
+                        focus = "amount"
+
+                    pay_rect = pygame.Rect(
+                        margin, int(H * 0.875),
+                        content_w, int(H * 0.065)
+                    )
+
+                    if pay_rect.collidepoint(pos):
+                        save_payment()
 
         clock.tick(30)
 
     pygame.key.stop_text_input()
-    pygame.display.set_caption("RuffinxFormation - Tableau de bord")
-
+    pygame.display.set_caption(
+        "Ruffinx Académie Culinaire - Tableau de bord"
+    )
     return "back"
